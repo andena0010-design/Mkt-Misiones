@@ -51,6 +51,7 @@ td.over{outline:2px dashed var(--ac);outline-offset:-3px;background:rgba(50,87,2
     <div id="res" class="mu">Conectando con Firestore…</div>
   </div>
   <div class="actions">
+    <button id="exportBtn" type="button">Exportar Excel</button>
     <button id="editPeopleBtn" type="button">Responsables</button>
     <button id="seedBtn" type="button" class="mu">Cargar datos iniciales</button>
   </div>
@@ -153,6 +154,86 @@ const run = p => p.catch(fail);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const isAlta = t => t && t.prio === "alta";
 const peopleNames = () => people.map(p => p.name);
+const escHtml = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+function exportToExcel() {
+  const P = peopleNames();
+  const hideDone = $("hide").checked;
+  const visibleTasks = tasks.filter(t => !(hideDone && t.done));
+  const brandMap = Object.fromEntries(brands.map(b => [b.id, b]));
+
+  const matrixRows = brands.map(b => {
+    const cells = P.map(p => {
+      const items = visibleTasks
+        .filter(t => t.br === b.id && t.who === p)
+        .map(t => `${isAlta(t) ? "[ALTA] " : ""}${t.done ? "[HECHA] " : ""}${t.text}`);
+      return `<td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;white-space:pre-line;">${escHtml(items.join("\n"))}</td>`;
+    }).join("");
+    return `<tr>
+      <td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;">${escHtml(b.p)}</td>
+      <td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;"><b>${escHtml(b.m)}</b></td>
+      ${cells}
+    </tr>`;
+  }).join("");
+
+  const detailRows = visibleTasks.map(t => {
+    const b = brandMap[t.br] || { p: "", m: t.br || "" };
+    const altaTxt = isAlta(t) ? "Alta" : "Normal";
+    const estadoTxt = t.done ? "Hecha" : "Pendiente";
+    const bg = isAlta(t) && !t.done ? ' style="background:#fff1f2;"' : "";
+    return `<tr${bg}>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(b.p)}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(b.m)}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.who || "")}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.text || "")}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${altaTxt}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${estadoTxt}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.o ?? "")}</td>
+    </tr>`;
+  }).join("");
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+  <h3>Matriz de pendientes MKT</h3>
+  <table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+    <thead>
+      <tr>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Proyecto</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Marca</th>
+        ${P.map(p => `<th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">${escHtml(p)}</th>`).join("")}
+      </tr>
+    </thead>
+    <tbody>${matrixRows}</tbody>
+  </table>
+  <br>
+  <h3>Detalle de tareas</h3>
+  <table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+    <thead>
+      <tr>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Proyecto</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Marca</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Responsable</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Tarea</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Prioridad</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Estado</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Orden</th>
+      </tr>
+    </thead>
+    <tbody>${detailRows}</tbody>
+  </table>
+</body></html>`;
+
+  const blob = new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `pendientes-mkt-${stamp}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 async function seedPeopleIfEmpty() {
   if (seedingPeople) return;
@@ -306,168 +387,4 @@ function render() {
     r.insertCell().append(el("b", b.m));
     P.forEach(p => {
       const c = r.insertCell();
-      c.ondragover = e => {
-        e.preventDefault();
-        clearDropIndicators();
-        c.classList.add("over");
-      };
-      c.ondragleave = e => {
-        if (!c.contains(e.relatedTarget)) c.classList.remove("over");
-      };
-      c.ondrop = e => {
-        e.preventDefault();
-        const id = e.dataTransfer.getData("text/plain") || dragId;
-        clearDropIndicators();
-        if (id) run(moveTask(id, b.id, p, null));
-      };
-
-      tasks
-        .filter(t => t.br === b.id && t.who === p && !($("hide").checked && t.done))
-        .forEach(t => c.append(card(t, b.id, p)));
-
-      const plus = el("button", "+", "x");
-      plus.title = "Nueva tarea aquí";
-      plus.onclick = () => { reset(); $("br").value = b.id; $("who").value = p; $("tx").focus(); };
-      c.append(plus);
-    });
-  });
-}
-
-function card(t, brId, who) {
-  const alta = isAlta(t);
-  const d = el("div", null, "t" + (alta ? " p-alta" : "") + (t.done ? " done" : ""));
-  d.draggable = true;
-
-  d.ondragstart = e => {
-    dragId = t.id;
-    d.classList.add("dragging");
-    e.dataTransfer.setData("text/plain", t.id);
-    e.dataTransfer.effectAllowed = "move";
-  };
-  d.ondragend = () => {
-    dragId = null;
-    clearDropIndicators();
-    d.classList.remove("dragging");
-  };
-  d.ondragover = e => {
-    e.preventDefault();
-    e.stopPropagation();
-    clearDropIndicators();
-    d.closest("td")?.classList.add("over");
-    if (dragId && dragId !== t.id) d.classList.add("drop-top");
-  };
-  d.ondrop = e => {
-    e.preventDefault();
-    e.stopPropagation();
-    const id = e.dataTransfer.getData("text/plain") || dragId;
-    clearDropIndicators();
-    if (id && id !== t.id) run(moveTask(id, brId, who, t.id));
-  };
-
-  const grip = el("span", "⋮⋮", "grip");
-  grip.title = "Arrastra para mover";
-
-  const k = el("input");
-  k.type = "checkbox";
-  k.checked = !!t.done;
-  k.onchange = () => run(updateDoc(doc(db, "tasks", t.id), { done: k.checked }));
-
-  const e = el("button", "✎", "x");
-  const x = el("button", "×", "x");
-  e.title = "Editar";
-  x.title = "Eliminar";
-
-  e.onclick = () => {
-    edit = t.id;
-    $("br").value = t.br;
-    $("who").value = t.who;
-    $("alta").checked = isAlta(t);
-    $("tx").value = t.text;
-    $("add").textContent = "Guardar cambios";
-    $("cancel").hidden = false;
-    $("tx").focus();
-  };
-
-  x.onclick = () => {
-    if (x.textContent === "×") {
-      x.textContent = "¿Borrar?";
-      setTimeout(() => { x.textContent = "×"; }, 3000);
-    } else {
-      run(deleteDoc(doc(db, "tasks", t.id)));
-    }
-  };
-
-  const label = el("span", t.text, "tx-label");
-  if (alta) label.title = "Prioridad alta";
-  d.append(grip, k, label, e, x);
-  return d;
-}
-
-function reset() {
-  edit = null;
-  $("tx").value = "";
-  $("alta").checked = false;
-  $("add").textContent = "Agregar tarea";
-  $("cancel").hidden = true;
-}
-
-function save() {
-  const text = $("tx").value.trim(), br = $("br").value, who = $("who").value, prio = $("alta").checked ? "alta" : "normal";
-  if (!text || !br) return;
-  const id = edit || uid();
-  const ref = doc(db, "tasks", id);
-  run(edit ? updateDoc(ref, { text, br, who, prio }) : setDoc(ref, { text, br, who, prio, done: false, o: Date.now() }));
-  reset();
-}
-
-$("add").onclick = save;
-$("cancel").onclick = reset;
-$("hide").onchange = render;
-$("tx").onkeydown = e => { if (e.key === "Enter") save(); };
-
-$("editPeopleBtn").onclick = () => {
-  renderPeopleInputs();
-  $("peoplePanel").hidden = !$("peoplePanel").hidden;
-};
-$("closePeopleBtn").onclick = () => { $("peoplePanel").hidden = true; };
-$("savePeopleBtn").onclick = () => run(savePeopleNames());
-
-$("addb").onclick = () => {
-  const p = $("np").value.trim(), m = $("nm").value.trim();
-  if (!p || !m) return;
-  run(setDoc(doc(db, "brands", uid()), { p, m, o: Date.now() }));
-  $("np").value = $("nm").value = "";
-};
-
-$("seedBtn").onclick = async () => {
-  if (!confirmSeed) {
-    confirmSeed = true;
-    $("seedBtn").textContent = "¿Confirmar carga?";
-    setTimeout(() => { confirmSeed = false; $("seedBtn").textContent = "Cargar datos iniciales"; }, 4000);
-    return;
-  }
-  confirmSeed = false;
-  $("seedBtn").textContent = "Cargando…";
-  await seedIfEmpty(true);
-  $("seedBtn").textContent = "Cargar datos iniciales";
-};
-
-function watch(name, setter, onEmpty) {
-  let first = true;
-  onSnapshot(collection(db, name), snap => {
-    const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
-    setter(items);
-    if (first) {
-      first = false;
-      ready++;
-      if (items.length === 0 && onEmpty) onEmpty();
-    }
-    if (!$("peoplePanel").hidden && name === "assignees") renderPeopleInputs();
-    render();
-  }, fail);
-}
-
-watch("brands", v => { brands = v; }, () => seedIfEmpty(false));
-watch("tasks", v => { tasks = v; });
-watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty());
-</script></body></html>
+      c.ond
