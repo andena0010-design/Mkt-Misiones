@@ -148,12 +148,13 @@ const SEED_TASKS = [
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const fail = err => {
   console.error(err);
-  $("res").textContent = "No se pudo guardar o leer en Firestore. Revisa las reglas del modo de prueba.";
+  $("res").textContent = "Firestore: " + (err?.code || err?.message || "revisa las reglas del proyecto.");
 };
 const run = p => p.catch(fail);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const isAlta = t => t && t.prio === "alta";
-const peopleNames = () => people.map(p => p.name);
+const activePeople = () => people.length ? people : DEFAULT_PEOPLE;
+const peopleNames = () => activePeople().map(p => p.name);
 const escHtml = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
 function exportToExcel() {
@@ -246,7 +247,7 @@ async function seedPeopleIfEmpty() {
       await setDoc(doc(db, "assignees", id), data, { merge: true });
     }
   } catch (err) {
-    fail(err);
+    console.warn("No se pudo inicializar assignees:", err);
   } finally {
     seedingPeople = false;
   }
@@ -277,7 +278,7 @@ async function seedIfEmpty(force = false) {
 function renderPeopleInputs() {
   const box = $("peopleInputs");
   box.textContent = "";
-  people.forEach(p => {
+  activePeople().forEach(p => {
     const inp = document.createElement("input");
     inp.type = "text";
     inp.value = p.name;
@@ -313,7 +314,7 @@ async function savePeopleNames() {
 
   const batch = writeBatch(db);
   updates.forEach(u => {
-    batch.update(doc(db, "assignees", u.id), { name: u.nextName });
+    batch.set(doc(db, "assignees", u.id), { name: u.nextName }, { merge: true });
     tasks
       .filter(t => t.who === u.oldName)
       .forEach(t => batch.update(doc(db, "tasks", t.id), { who: u.nextName }));
@@ -358,7 +359,7 @@ async function moveTask(taskId, targetBr, targetWho, beforeTaskId = null) {
 }
 
 function render() {
-  if (ready < 3) return;
+  if (ready < 2) return;
   const P = peopleNames();
 
   const selBr = $("br").value;
@@ -535,22 +536,25 @@ $("seedBtn").onclick = async () => {
   $("seedBtn").textContent = "Cargar datos iniciales";
 };
 
-function watch(name, setter, onEmpty) {
+function watch(name, setter, onEmpty, countReady = true) {
   let first = true;
   onSnapshot(collection(db, name), snap => {
     const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
     setter(items);
     if (first) {
       first = false;
-      ready++;
+      if (countReady) ready++;
       if (items.length === 0 && onEmpty) onEmpty();
     }
     if (!$("peoplePanel").hidden && name === "assignees") renderPeopleInputs();
     render();
-  }, fail);
+  }, err => {
+    console.warn("Error en colección " + name + ":", err);
+    if (name !== "assignees") fail(err);
+  });
 }
 
-watch("brands", v => { brands = v; }, () => seedIfEmpty(false));
-watch("tasks", v => { tasks = v; });
-watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty());
+watch("brands", v => { brands = v; }, () => seedIfEmpty(false), true);
+watch("tasks", v => { tasks = v; }, null, true);
+watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty(), false);
 </script></body></html>
