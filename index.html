@@ -5,9 +5,9 @@
 <meta name="claude:search" content="Tablero de control de pendientes de marketing. Se registran tareas por proyecto, marca y responsable, se marcan como hechas y se editan o eliminan. Es una matriz tipo kanban.">
 <style>
 *,*::before,*::after{box-sizing:border-box}
-:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2330;--mu:#697386;--ln:#dde1e8;--ac:#3257d6;--hi:#d9383a;--md:#d98a1c;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff;--hi:#ff6b6b;--md:#f0a84b}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff;--hi:#ff6b6b;--md:#f0a84b}
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2330;--mu:#697386;--ln:#dde1e8;--ac:#3257d6;--hi:#d9383a;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff;--hi:#ff6b6b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff;--hi:#ff6b6b}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 Arial,sans-serif;padding:16px}
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
 h1{margin:0 0 4px;font-size:22px}
@@ -22,8 +22,6 @@ th:nth-child(1),td:nth-child(1){width:78px}
 th:nth-child(2),td:nth-child(2){width:92px}
 th{background:var(--ac);color:var(--bg)}
 .t{display:flex;gap:6px;align-items:flex-start;width:100%;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card);cursor:grab}
-.t.p-media{border-left-color:var(--md)}
-.t.p-baja{border-left-color:var(--mu)}
 .t.p-alta{border-left-color:var(--hi)}
 .t:active{cursor:grabbing}
 .t.dragging{opacity:.4}
@@ -53,11 +51,7 @@ td.over{outline:2px dashed var(--ac);outline-offset:-3px;background:rgba(50,87,2
 <div class="bar">
 <select id="br" aria-label="Marca"></select>
 <select id="who" aria-label="Responsable"></select>
-<select id="prio" aria-label="Prioridad">
-  <option value="media">Prioridad: Media</option>
-  <option value="alta">Prioridad: Alta</option>
-  <option value="baja">Prioridad: Baja</option>
-</select>
+<label><input type="checkbox" id="alta"> Prioridad alta</label>
 <input id="tx" placeholder="Escribe la tarea y presiona Enter"><button class="pri" id="add">Agregar tarea</button>
 <button id="cancel" hidden>Cancelar edición</button>
 </div>
@@ -101,32 +95,32 @@ const SEED_BRANDS = [
 ];
 
 const SEED_TASKS = [
-  { id: "t_01", br: "b_piu_qa", who: "EC", text: "→ Tarea 1", done: false, prio: "media", o: 1 },
-  { id: "t_02", br: "b_piu_p36", who: "Isma", text: "→ Fase dos (Plan Piura)", done: false, prio: "media", o: 2 },
-  { id: "t_03", br: "b_piu_p36", who: "EC", text: "→ Tarea 2", done: false, prio: "media", o: 3 },
-  { id: "t_04", br: "b_aqp_luzzo", who: "Isma", text: "→ Anuncio Recorrido para pauta", done: false, prio: "media", o: 4 },
-  { id: "t_05", br: "b_aqp_luzzo", who: "EC", text: "→ Tarea 3", done: false, prio: "media", o: 5 },
-  { id: "t_06", br: "b_mxm_granda", who: "Isma", text: "→ Activar ubicación en Maps", done: false, prio: "media", o: 6 },
-  { id: "t_07", br: "b_mxm_granda", who: "Isma", text: "Insumos", done: false, prio: "media", o: 7 },
-  { id: "t_08", br: "b_mxm_granda", who: "Isma", text: "→ Finales tipologías", done: false, prio: "media", o: 8 },
-  { id: "t_09", br: "b_mxm_granda", who: "Isma", text: "→ Finales renders", done: false, prio: "media", o: 9 },
-  { id: "t_10", br: "b_mxm_granda", who: "Isma", text: "Papelería", done: false, prio: "media", o: 10 },
-  { id: "t_11", br: "b_mxm_granda", who: "Isma", text: "→ Brochure", done: false, prio: "media", o: 11 },
-  { id: "t_12", br: "b_mxm_granda", who: "Isma", text: "→ Folder", done: false, prio: "media", o: 12 },
-  { id: "t_13", br: "b_mxm_granda", who: "Isma", text: "→ Tríptico", done: false, prio: "media", o: 13 },
-  { id: "t_14", br: "b_mxm_granda", who: "Isma", text: "→ Tarjetón", done: false, prio: "media", o: 14 },
-  { id: "t_15", br: "b_mxm_granda", who: "Isma", text: "Contenido", done: false, prio: "media", o: 15 },
-  { id: "t_16", br: "b_mxm_granda", who: "Isma", text: "→ Post de expectativa", done: false, prio: "media", o: 16 },
-  { id: "t_17", br: "b_mxm_granda", who: "Stratto", text: "→ Activar en Sperant", done: false, prio: "media", o: 17 },
-  { id: "t_18", br: "b_mxm_granda", who: "EC", text: "→ Tarea 4", done: false, prio: "media", o: 18 },
-  { id: "t_19", br: "b_mxm_prada", who: "Steph", text: "→ Diseño Sala de Atención", done: false, prio: "media", o: 19 },
-  { id: "t_20", br: "b_mxm_prada", who: "EC", text: "→ Tarea 5", done: false, prio: "media", o: 20 },
-  { id: "t_21", br: "b_holding_mxm", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "media", o: 21 },
-  { id: "t_22", br: "b_holding_mxm", who: "EC", text: "→ Integración Mantra", done: false, prio: "media", o: 22 },
-  { id: "t_23", br: "b_holding_mxm", who: "EC", text: "→ Tarea 6", done: false, prio: "media", o: 23 },
-  { id: "t_24", br: "b_holding_anden", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "media", o: 24 },
-  { id: "t_25", br: "b_holding_anden", who: "EC", text: "→ Integración Mantra", done: false, prio: "media", o: 25 },
-  { id: "t_26", br: "b_holding_anden", who: "EC", text: "→ Tarea 7", done: false, prio: "media", o: 26 }
+  { id: "t_01", br: "b_piu_qa", who: "EC", text: "→ Tarea 1", done: false, prio: "normal", o: 1 },
+  { id: "t_02", br: "b_piu_p36", who: "Isma", text: "→ Fase dos (Plan Piura)", done: false, prio: "normal", o: 2 },
+  { id: "t_03", br: "b_piu_p36", who: "EC", text: "→ Tarea 2", done: false, prio: "normal", o: 3 },
+  { id: "t_04", br: "b_aqp_luzzo", who: "Isma", text: "→ Anuncio Recorrido para pauta", done: false, prio: "normal", o: 4 },
+  { id: "t_05", br: "b_aqp_luzzo", who: "EC", text: "→ Tarea 3", done: false, prio: "normal", o: 5 },
+  { id: "t_06", br: "b_mxm_granda", who: "Isma", text: "→ Activar ubicación en Maps", done: false, prio: "normal", o: 6 },
+  { id: "t_07", br: "b_mxm_granda", who: "Isma", text: "Insumos", done: false, prio: "normal", o: 7 },
+  { id: "t_08", br: "b_mxm_granda", who: "Isma", text: "→ Finales tipologías", done: false, prio: "normal", o: 8 },
+  { id: "t_09", br: "b_mxm_granda", who: "Isma", text: "→ Finales renders", done: false, prio: "normal", o: 9 },
+  { id: "t_10", br: "b_mxm_granda", who: "Isma", text: "Papelería", done: false, prio: "normal", o: 10 },
+  { id: "t_11", br: "b_mxm_granda", who: "Isma", text: "→ Brochure", done: false, prio: "normal", o: 11 },
+  { id: "t_12", br: "b_mxm_granda", who: "Isma", text: "→ Folder", done: false, prio: "normal", o: 12 },
+  { id: "t_13", br: "b_mxm_granda", who: "Isma", text: "→ Tríptico", done: false, prio: "normal", o: 13 },
+  { id: "t_14", br: "b_mxm_granda", who: "Isma", text: "→ Tarjetón", done: false, prio: "normal", o: 14 },
+  { id: "t_15", br: "b_mxm_granda", who: "Isma", text: "Contenido", done: false, prio: "normal", o: 15 },
+  { id: "t_16", br: "b_mxm_granda", who: "Isma", text: "→ Post de expectativa", done: false, prio: "normal", o: 16 },
+  { id: "t_17", br: "b_mxm_granda", who: "Stratto", text: "→ Activar en Sperant", done: false, prio: "normal", o: 17 },
+  { id: "t_18", br: "b_mxm_granda", who: "EC", text: "→ Tarea 4", done: false, prio: "normal", o: 18 },
+  { id: "t_19", br: "b_mxm_prada", who: "Steph", text: "→ Diseño Sala de Atención", done: false, prio: "normal", o: 19 },
+  { id: "t_20", br: "b_mxm_prada", who: "EC", text: "→ Tarea 5", done: false, prio: "normal", o: 20 },
+  { id: "t_21", br: "b_holding_mxm", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "normal", o: 21 },
+  { id: "t_22", br: "b_holding_mxm", who: "EC", text: "→ Integración Mantra", done: false, prio: "normal", o: 22 },
+  { id: "t_23", br: "b_holding_mxm", who: "EC", text: "→ Tarea 6", done: false, prio: "normal", o: 23 },
+  { id: "t_24", br: "b_holding_anden", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "normal", o: 24 },
+  { id: "t_25", br: "b_holding_anden", who: "EC", text: "→ Integración Mantra", done: false, prio: "normal", o: 25 },
+  { id: "t_26", br: "b_holding_anden", who: "EC", text: "→ Tarea 7", done: false, prio: "normal", o: 26 }
 ];
 
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
@@ -136,7 +130,7 @@ const fail = err => {
 };
 const run = p => p.catch(fail);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const normPrio = p => (p === "alta" || p === "baja" || p === "media") ? p : "media";
+const isAlta = t => t && t.prio === "alta";
 
 P.forEach(p => $("who").add(new Option(p, p)));
 
@@ -247,8 +241,8 @@ function render() {
 }
 
 function card(t, brId, who) {
-  const prio = normPrio(t.prio);
-  const d = el("div", null, "t p-" + prio + (t.done ? " done" : ""));
+  const alta = isAlta(t);
+  const d = el("div", null, "t" + (alta ? " p-alta" : "") + (t.done ? " done" : ""));
   d.draggable = true;
 
   d.ondragstart = e => {
@@ -294,7 +288,7 @@ function card(t, brId, who) {
     edit = t.id;
     $("br").value = t.br;
     $("who").value = t.who;
-    $("prio").value = normPrio(t.prio);
+    $("alta").checked = isAlta(t);
     $("tx").value = t.text;
     $("add").textContent = "Guardar cambios";
     $("cancel").hidden = false;
@@ -311,7 +305,7 @@ function card(t, brId, who) {
   };
 
   const label = el("span", t.text, "tx-label");
-  if (prio === "alta") label.title = "Prioridad alta";
+  if (alta) label.title = "Prioridad alta";
   d.append(grip, k, label, e, x);
   return d;
 }
@@ -319,13 +313,13 @@ function card(t, brId, who) {
 function reset() {
   edit = null;
   $("tx").value = "";
-  $("prio").value = "media";
+  $("alta").checked = false;
   $("add").textContent = "Agregar tarea";
   $("cancel").hidden = true;
 }
 
 function save() {
-  const text = $("tx").value.trim(), br = $("br").value, who = $("who").value, prio = normPrio($("prio").value);
+  const text = $("tx").value.trim(), br = $("br").value, who = $("who").value, prio = $("alta").checked ? "alta" : "normal";
   if (!text || !br) return;
   const id = edit || uid();
   const ref = doc(db, "tasks", id);
