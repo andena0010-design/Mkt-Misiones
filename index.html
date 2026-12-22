@@ -387,4 +387,170 @@ function render() {
     r.insertCell().append(el("b", b.m));
     P.forEach(p => {
       const c = r.insertCell();
-      c.ond
+      c.ondragover = e => {
+        e.preventDefault();
+        clearDropIndicators();
+        c.classList.add("over");
+      };
+      c.ondragleave = e => {
+        if (!c.contains(e.relatedTarget)) c.classList.remove("over");
+      };
+      c.ondrop = e => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain") || dragId;
+        clearDropIndicators();
+        if (id) run(moveTask(id, b.id, p, null));
+      };
+
+      tasks
+        .filter(t => t.br === b.id && t.who === p && !($("hide").checked && t.done))
+        .forEach(t => c.append(card(t, b.id, p)));
+
+      const plus = el("button", "+", "x");
+      plus.title = "Nueva tarea aquí";
+      plus.onclick = () => { reset(); $("br").value = b.id; $("who").value = p; $("tx").focus(); };
+      c.append(plus);
+    });
+  });
+}
+
+function card(t, brId, who) {
+  const alta = isAlta(t);
+  const d = el("div", null, "t" + (alta ? " p-alta" : "") + (t.done ? " done" : ""));
+  d.draggable = true;
+
+  d.ondragstart = e => {
+    dragId = t.id;
+    d.classList.add("dragging");
+    e.dataTransfer.setData("text/plain", t.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  d.ondragend = () => {
+    dragId = null;
+    clearDropIndicators();
+    d.classList.remove("dragging");
+  };
+  d.ondragover = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    clearDropIndicators();
+    d.closest("td")?.classList.add("over");
+    if (dragId && dragId !== t.id) d.classList.add("drop-top");
+  };
+  d.ondrop = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = e.dataTransfer.getData("text/plain") || dragId;
+    clearDropIndicators();
+    if (id && id !== t.id) run(moveTask(id, brId, who, t.id));
+  };
+
+  const grip = el("span", "⋮⋮", "grip");
+  grip.title = "Arrastra para mover";
+
+  const k = el("input");
+  k.type = "checkbox";
+  k.checked = !!t.done;
+  k.onchange = () => run(updateDoc(doc(db, "tasks", t.id), { done: k.checked }));
+
+  const e = el("button", "✎", "x");
+  const x = el("button", "×", "x");
+  e.title = "Editar";
+  x.title = "Eliminar";
+
+  e.onclick = () => {
+    edit = t.id;
+    $("br").value = t.br;
+    $("who").value = t.who;
+    $("alta").checked = isAlta(t);
+    $("tx").value = t.text;
+    $("add").textContent = "Guardar cambios";
+    $("cancel").hidden = false;
+    $("tx").focus();
+  };
+
+  x.onclick = () => {
+    if (x.textContent === "×") {
+      x.textContent = "¿Borrar?";
+      setTimeout(() => { x.textContent = "×"; }, 3000);
+    } else {
+      run(deleteDoc(doc(db, "tasks", t.id)));
+    }
+  };
+
+  const label = el("span", t.text, "tx-label");
+  if (alta) label.title = "Prioridad alta";
+  d.append(grip, k, label, e, x);
+  return d;
+}
+
+function reset() {
+  edit = null;
+  $("tx").value = "";
+  $("alta").checked = false;
+  $("add").textContent = "Agregar tarea";
+  $("cancel").hidden = true;
+}
+
+function save() {
+  const text = $("tx").value.trim(), br = $("br").value, who = $("who").value, prio = $("alta").checked ? "alta" : "normal";
+  if (!text || !br) return;
+  const id = edit || uid();
+  const ref = doc(db, "tasks", id);
+  run(edit ? updateDoc(ref, { text, br, who, prio }) : setDoc(ref, { text, br, who, prio, done: false, o: Date.now() }));
+  reset();
+}
+
+$("add").onclick = save;
+$("cancel").onclick = reset;
+$("hide").onchange = render;
+$("tx").onkeydown = e => { if (e.key === "Enter") save(); };
+
+$("exportBtn").onclick = exportToExcel;
+
+$("editPeopleBtn").onclick = () => {
+  renderPeopleInputs();
+  $("peoplePanel").hidden = !$("peoplePanel").hidden;
+};
+$("closePeopleBtn").onclick = () => { $("peoplePanel").hidden = true; };
+$("savePeopleBtn").onclick = () => run(savePeopleNames());
+
+$("addb").onclick = () => {
+  const p = $("np").value.trim(), m = $("nm").value.trim();
+  if (!p || !m) return;
+  run(setDoc(doc(db, "brands", uid()), { p, m, o: Date.now() }));
+  $("np").value = $("nm").value = "";
+};
+
+$("seedBtn").onclick = async () => {
+  if (!confirmSeed) {
+    confirmSeed = true;
+    $("seedBtn").textContent = "¿Confirmar carga?";
+    setTimeout(() => { confirmSeed = false; $("seedBtn").textContent = "Cargar datos iniciales"; }, 4000);
+    return;
+  }
+  confirmSeed = false;
+  $("seedBtn").textContent = "Cargando…";
+  await seedIfEmpty(true);
+  $("seedBtn").textContent = "Cargar datos iniciales";
+};
+
+function watch(name, setter, onEmpty) {
+  let first = true;
+  onSnapshot(collection(db, name), snap => {
+    const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
+    setter(items);
+    if (first) {
+      first = false;
+      ready++;
+      if (items.length === 0 && onEmpty) onEmpty();
+    }
+    if (!$("peoplePanel").hidden && name === "assignees") renderPeopleInputs();
+    render();
+  }, fail);
+}
+
+watch("brands", v => { brands = v; }, () => seedIfEmpty(false));
+watch("tasks", v => { tasks = v; });
+watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty());
+</script></body></html>
