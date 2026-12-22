@@ -10,8 +10,12 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff;--hi:#ff6b6b}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 Arial,sans-serif;padding:16px}
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 h1{margin:0 0 4px;font-size:22px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+.panel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:10px;margin:8px 0 12px}
+.panel[hidden]{display:none}
+.panel input{width:140px}
 input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:7px 9px}
 button{cursor:pointer}.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
 #tx{flex:1;min-width:200px}
@@ -46,8 +50,19 @@ td.over{outline:2px dashed var(--ac);outline-offset:-3px;background:rgba(50,87,2
     <h1>Control de pendientes MKT</h1>
     <div id="res" class="mu">Conectando con Firestore…</div>
   </div>
-  <button id="seedBtn" type="button" class="mu">Cargar datos iniciales</button>
+  <div class="actions">
+    <button id="editPeopleBtn" type="button">Responsables</button>
+    <button id="seedBtn" type="button" class="mu">Cargar datos iniciales</button>
+  </div>
 </div>
+
+<div id="peoplePanel" class="panel" hidden>
+  <span class="mu">Editar nombres:</span>
+  <div id="peopleInputs" class="actions"></div>
+  <button id="savePeopleBtn" type="button" class="pri">Guardar nombres</button>
+  <button id="closePeopleBtn" type="button">Cerrar</button>
+</div>
+
 <div class="bar">
 <select id="br" aria-label="Marca"></select>
 <select id="who" aria-label="Responsable"></select>
@@ -80,9 +95,15 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-const P = ["Isma", "Stratto", "Steph", "EC"];
+const DEFAULT_PEOPLE = [
+  { id: "p_1", name: "Isma", o: 1 },
+  { id: "p_2", name: "Stratto", o: 2 },
+  { id: "p_3", name: "Steph", o: 3 },
+  { id: "p_4", name: "EC", o: 4 }
+];
+
 const $ = i => document.getElementById(i);
-let brands = [], tasks = [], edit = null, ready = 0, seeding = false, confirmSeed = false, dragId = null;
+let brands = [], tasks = [], people = [], edit = null, ready = 0, seeding = false, seedingPeople = false, confirmSeed = false, dragId = null;
 
 const SEED_BRANDS = [
   { id: "b_piu_qa", p: "Piu", m: "QA", o: 1 },
@@ -131,8 +152,24 @@ const fail = err => {
 const run = p => p.catch(fail);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const isAlta = t => t && t.prio === "alta";
+const peopleNames = () => people.map(p => p.name);
 
-P.forEach(p => $("who").add(new Option(p, p)));
+async function seedPeopleIfEmpty() {
+  if (seedingPeople) return;
+  seedingPeople = true;
+  try {
+    const snap = await getDocs(collection(db, "assignees"));
+    if (!snap.empty) return;
+    for (const p of DEFAULT_PEOPLE) {
+      const { id, ...data } = p;
+      await setDoc(doc(db, "assignees", id), data, { merge: true });
+    }
+  } catch (err) {
+    fail(err);
+  } finally {
+    seedingPeople = false;
+  }
+}
 
 async function seedIfEmpty(force = false) {
   if (seeding) return;
@@ -148,11 +185,60 @@ async function seedIfEmpty(force = false) {
       const { id, ...data } = t;
       await setDoc(doc(db, "tasks", id), data, { merge: true });
     }
+    await seedPeopleIfEmpty();
   } catch (err) {
     fail(err);
   } finally {
     seeding = false;
   }
+}
+
+function renderPeopleInputs() {
+  const box = $("peopleInputs");
+  box.textContent = "";
+  people.forEach(p => {
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = p.name;
+    inp.dataset.id = p.id;
+    inp.dataset.oldName = p.name;
+    inp.ariaLabel = "Nombre de " + p.name;
+    box.append(inp);
+  });
+}
+
+async function savePeopleNames() {
+  const inputs = [...$("peopleInputs").querySelectorAll("input")];
+  const updates = [];
+  const seen = new Set();
+
+  for (const inp of inputs) {
+    const nextName = inp.value.trim();
+    const oldName = inp.dataset.oldName;
+    const id = inp.dataset.id;
+    if (!nextName) return;
+    if (seen.has(nextName.toLowerCase())) {
+      $("res").textContent = "Evita repetir el nombre de responsable: " + nextName;
+      return;
+    }
+    seen.add(nextName.toLowerCase());
+    if (nextName !== oldName) updates.push({ id, oldName, nextName });
+  }
+
+  if (!updates.length) {
+    $("peoplePanel").hidden = true;
+    return;
+  }
+
+  const batch = writeBatch(db);
+  updates.forEach(u => {
+    batch.update(doc(db, "assignees", u.id), { name: u.nextName });
+    tasks
+      .filter(t => t.who === u.oldName)
+      .forEach(t => batch.update(doc(db, "tasks", t.id), { who: u.nextName }));
+  });
+  await batch.commit();
+  $("peoplePanel").hidden = true;
 }
 
 function clearDropIndicators() {
@@ -191,11 +277,18 @@ async function moveTask(taskId, targetBr, targetWho, beforeTaskId = null) {
 }
 
 function render() {
-  if (ready < 2) return;
-  const sel = $("br").value;
+  if (ready < 3) return;
+  const P = peopleNames();
+
+  const selBr = $("br").value;
   $("br").textContent = "";
   brands.forEach(b => $("br").add(new Option(b.p + " · " + b.m, b.id)));
-  if (brands.some(b => b.id === sel)) $("br").value = sel;
+  if (brands.some(b => b.id === selBr)) $("br").value = selBr;
+
+  const selWho = $("who").value;
+  $("who").textContent = "";
+  P.forEach(p => $("who").add(new Option(p, p)));
+  if (P.includes(selWho)) $("who").value = selWho;
 
   const open = tasks.filter(t => !t.done);
   $("res").textContent = open.length + " pendientes · " + (tasks.length - open.length) + " hechas (en vivo)";
@@ -332,6 +425,13 @@ $("cancel").onclick = reset;
 $("hide").onchange = render;
 $("tx").onkeydown = e => { if (e.key === "Enter") save(); };
 
+$("editPeopleBtn").onclick = () => {
+  renderPeopleInputs();
+  $("peoplePanel").hidden = !$("peoplePanel").hidden;
+};
+$("closePeopleBtn").onclick = () => { $("peoplePanel").hidden = true; };
+$("savePeopleBtn").onclick = () => run(savePeopleNames());
+
 $("addb").onclick = () => {
   const p = $("np").value.trim(), m = $("nm").value.trim();
   if (!p || !m) return;
@@ -352,7 +452,7 @@ $("seedBtn").onclick = async () => {
   $("seedBtn").textContent = "Cargar datos iniciales";
 };
 
-function watch(name, setter) {
+function watch(name, setter, onEmpty) {
   let first = true;
   onSnapshot(collection(db, name), snap => {
     const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
@@ -360,12 +460,14 @@ function watch(name, setter) {
     if (first) {
       first = false;
       ready++;
-      if (name === "brands" && items.length === 0) seedIfEmpty(false);
+      if (items.length === 0 && onEmpty) onEmpty();
     }
+    if (!$("peoplePanel").hidden && name === "assignees") renderPeopleInputs();
     render();
   }, fail);
 }
 
-watch("brands", v => { brands = v; });
+watch("brands", v => { brands = v; }, () => seedIfEmpty(false));
 watch("tasks", v => { tasks = v; });
+watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty());
 </script></body></html>
