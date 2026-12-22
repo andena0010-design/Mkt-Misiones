@@ -4,7 +4,8 @@
 <title>Pendientes MKT</title>
 <meta name="claude:search" content="Tablero de control de pendientes de marketing. Se registran tareas por proyecto, marca y responsable, se marcan como hechas y se editan o eliminan. Es una matriz tipo kanban.">
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2330;--mu:#697386;--ln:#dde1e8;--ac:#3257d6;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*,*::before,*::after{box-sizing:border-box}
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2330;--mu:#697386;--ln:#dde1e8;--ac:#3257d6;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 Arial,sans-serif;padding:16px}
@@ -15,20 +16,20 @@ input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1
 button{cursor:pointer}.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
 #tx{flex:1;min-width:200px}
 .wrap{overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:860px;table-layout:fixed;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:920px;table-layout:fixed;background:var(--card)}
 th,td{border:1px solid var(--ln);padding:8px;vertical-align:top;text-align:left}
 th:nth-child(1),td:nth-child(1){width:78px}
 th:nth-child(2),td:nth-child(2){width:92px}
 th{background:var(--ac);color:var(--bg)}
-.t{display:flex;gap:6px;align-items:flex-start;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card);cursor:grab}
+.t{display:flex;gap:6px;align-items:flex-start;width:100%;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card);cursor:grab}
 .t:active{cursor:grabbing}
 .t.dragging{opacity:.4}
 .t.drop-top{border-top:3px solid var(--ac)}
 .tx-label{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
 .done{opacity:.55}.done .tx-label{text-decoration:line-through}
 .grip{color:var(--mu);user-select:none;font-size:12px;line-height:1.4;flex:0 0 auto;width:auto}
-.t input[type="checkbox"]{flex:0 0 auto;margin:2px 0 0}
-.x{border:0;background:none;color:var(--mu);padding:0 3px;flex:0 0 auto}
+.t input[type="checkbox"]{flex:0 0 auto;width:auto;margin:2px 0 0;padding:0}
+.x{border:0;background:none;color:var(--mu);padding:0 3px;flex:0 0 auto;width:auto}
 .mu{color:var(--mu)}
 td.over{outline:2px dashed var(--ac);outline-offset:-3px;background:rgba(50,87,214,.06)}
 </style></head><body>
@@ -105,7 +106,4 @@ const SEED_TASKS = [
   { id: "t_19", br: "b_mxm_prada", who: "Steph", text: "→ Diseño Sala de Atención", done: false, o: 19 },
   { id: "t_20", br: "b_mxm_prada", who: "EC", text: "→ Tarea 5", done: false, o: 20 },
   { id: "t_21", br: "b_holding_mxm", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, o: 21 },
-  { id: "t_22", br: "b_holding_mxm", who: "EC", text: "→ Integración Mantra", done: false, o: 22 },
-  { id: "t_23", br: "b_holding_mxm", who: "EC", text: "→ Tarea 6", done: false, o: 23 },
-  { id: "t_24", br: "b_holding_anden", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, o: 24 },
-  { id: "t_25", br: "b_holding_anden", who: "EC", text: "→ Integración Mantra", done: false, o:
+  { id: "t_22", br: "b_holding_mxm", who: "EC", text: "→ Integración Mantra", done: false, o: 22
