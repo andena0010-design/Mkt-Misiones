@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+	<title></title>
+	<meta name="generator" content="LibreOffice 26.2.5.1 (Linux)"/>
+	<meta name="created" content="00:00:00"/>
+	<meta name="changed" content="00:00:00"/>
+	<style type="text/css">
+		@page { size: 8.27in 11.69in; margin: 0.79in }
+		p { margin-bottom: 0.1in; line-height: 115%; background: transparent }
+		pre { background: transparent }
+		pre.western { font-family: "Liberation Mono", monospace; font-size: 10pt }
+		pre.cjk { font-family: "NSimSun", monospace; font-size: 10pt }
+		pre.ctl { font-family: "Liberation Mono", monospace; font-size: 10pt }
+	</style>
+</head>
+<body lang="en-US" link="#000080" vlink="#800000" dir="ltr"><pre class="western">&lt;!doctype html&gt;
+&lt;html lang=&quot;es&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;&gt;
+&lt;title&gt;Pendientes MKT&lt;/title&gt;
+&lt;meta name=&quot;claude:search&quot; content=&quot;Tablero de control de pendientes de marketing. Se registran tareas por proyecto, marca y responsable, se marcan como hechas y se editan o eliminan. Es una matriz tipo kanban.&quot;&gt;
+&lt;style&gt;
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2330;--mu:#697386;--ln:#dde1e8;--ac:#3257d6;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#13161c;--card:#1d222b;--tx:#e8ebf1;--mu:#9aa4b5;--ln:#313845;--ac:#7c9bff}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 Arial,sans-serif;padding:16px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+h1{margin:0 0 4px;font-size:22px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:7px 9px}
+button{cursor:pointer}.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+#tx{flex:1;min-width:200px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:860px;background:var(--card)}
+th,td{border:1px solid var(--ln);padding:8px;vertical-align:top;text-align:left}
+th{background:var(--ac);color:var(--bg)}
+.t{display:flex;gap:6px;align-items:flex-start;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card)}
+.t span{flex:1;overflow-wrap:anywhere;white-space:pre-line}.done{opacity:.55}.done span{text-decoration:line-through}
+.x{border:0;background:none;color:var(--mu);padding:0 3px}
+.mu{color:var(--mu)}
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+&lt;div class=&quot;top&quot;&gt;
+  &lt;div&gt;
+    &lt;h1&gt;Control de pendientes MKT&lt;/h1&gt;
+    &lt;div id=&quot;res&quot; class=&quot;mu&quot;&gt;Conectando con Firestore…&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;button id=&quot;seedBtn&quot; type=&quot;button&quot; class=&quot;mu&quot;&gt;Cargar datos iniciales&lt;/button&gt;
+&lt;/div&gt;
+&lt;div class=&quot;bar&quot;&gt;
+&lt;select id=&quot;br&quot; aria-label=&quot;Marca&quot;&gt;&lt;/select&gt;&lt;select id=&quot;who&quot; aria-label=&quot;Responsable&quot;&gt;&lt;/select&gt;
+&lt;input id=&quot;tx&quot; placeholder=&quot;Escribe la tarea y presiona Enter&quot;&gt;&lt;button class=&quot;pri&quot; id=&quot;add&quot;&gt;Agregar tarea&lt;/button&gt;
+&lt;button id=&quot;cancel&quot; hidden&gt;Cancelar edición&lt;/button&gt;
+&lt;/div&gt;
+&lt;div class=&quot;bar&quot;&gt;
+&lt;input id=&quot;np&quot; placeholder=&quot;Proyecto nuevo&quot;&gt;&lt;input id=&quot;nm&quot; placeholder=&quot;Marca nueva&quot;&gt;&lt;button id=&quot;addb&quot;&gt;Agregar fila&lt;/button&gt;
+&lt;label&gt;&lt;input type=&quot;checkbox&quot; id=&quot;hide&quot;&gt; Ocultar hechas&lt;/label&gt;
+&lt;/div&gt;
+&lt;div class=&quot;wrap&quot;&gt;&lt;table id=&quot;tb&quot;&gt;&lt;/table&gt;&lt;/div&gt;
+
+&lt;script type=&quot;module&quot;&gt;
+import { initializeApp } from &quot;https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js&quot;;
+import {
+  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs
+} from &quot;https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js&quot;;
+
+const firebaseConfig = {
+  apiKey: &quot;AIzaSyC8oCWamNS-uOOUMVx_FxJHjW6gtQErP_Q&quot;,
+  authDomain: &quot;mkt-misiones.firebaseapp.com&quot;,
+  projectId: &quot;mkt-misiones&quot;,
+  storageBucket: &quot;mkt-misiones.firebasestorage.app&quot;,
+  messagingSenderId: &quot;456725011794&quot;,
+  appId: &quot;1:456725011794:web:7a95826403b87da8666e8b&quot;,
+  measurementId: &quot;G-7JVYSGFTRK&quot;
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const P = [&quot;Isma&quot;, &quot;Stratto&quot;, &quot;Steph&quot;, &quot;EC&quot;];
+const $ = i =&gt; document.getElementById(i);
+let brands = [], tasks = [], edit = null, ready = 0, seeding = false, confirmSeed = false;
+
+const SEED_BRANDS = [
+  { id: &quot;b_piu_qa&quot;, p: &quot;Piu&quot;, m: &quot;QA&quot;, o: 1 },
+  { id: &quot;b_piu_p36&quot;, p: &quot;Piu&quot;, m: &quot;P36&quot;, o: 2 },
+  { id: &quot;b_aqp_luzzo&quot;, p: &quot;Aqp&quot;, m: &quot;Luzzo&quot;, o: 3 },
+  { id: &quot;b_mxm_granda&quot;, p: &quot;Mxm&quot;, m: &quot;Granda&quot;, o: 4 },
+  { id: &quot;b_mxm_prada&quot;, p: &quot;Mxm&quot;, m: &quot;Prada&quot;, o: 5 },
+  { id: &quot;b_holding_mxm&quot;, p: &quot;Holding&quot;, m: &quot;Mxm&quot;, o: 6 },
+  { id: &quot;b_holding_anden&quot;, p: &quot;Holding&quot;, m: &quot;Anden&quot;, o: 7 }
+];
+
+const SEED_TASKS = [
+  { id: &quot;t_01&quot;, br: &quot;b_piu_qa&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 1&quot;, done: false, o: 1 },
+  { id: &quot;t_02&quot;, br: &quot;b_piu_p36&quot;, who: &quot;Isma&quot;, text: &quot;→ Fase dos (Plan Piura)&quot;, done: false, o: 2 },
+  { id: &quot;t_03&quot;, br: &quot;b_piu_p36&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 2&quot;, done: false, o: 3 },
+  { id: &quot;t_04&quot;, br: &quot;b_aqp_luzzo&quot;, who: &quot;Isma&quot;, text: &quot;→ Anuncio Recorrido para pauta&quot;, done: false, o: 4 },
+  { id: &quot;t_05&quot;, br: &quot;b_aqp_luzzo&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 3&quot;, done: false, o: 5 },
+  { id: &quot;t_06&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Activar ubicación en Maps&quot;, done: false, o: 6 },
+  { id: &quot;t_07&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;Insumos&quot;, done: false, o: 7 },
+  { id: &quot;t_08&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Finales tipologías&quot;, done: false, o: 8 },
+  { id: &quot;t_09&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Finales renders&quot;, done: false, o: 9 },
+  { id: &quot;t_10&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;Papelería&quot;, done: false, o: 10 },
+  { id: &quot;t_11&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Brochure&quot;, done: false, o: 11 },
+  { id: &quot;t_12&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Folder&quot;, done: false, o: 12 },
+  { id: &quot;t_13&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Tríptico&quot;, done: false, o: 13 },
+  { id: &quot;t_14&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Tarjetón&quot;, done: false, o: 14 },
+  { id: &quot;t_15&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;Contenido&quot;, done: false, o: 15 },
+  { id: &quot;t_16&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Isma&quot;, text: &quot;→ Post de expectativa&quot;, done: false, o: 16 },
+  { id: &quot;t_17&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;Stratto&quot;, text: &quot;→ Activar en Sperant&quot;, done: false, o: 17 },
+  { id: &quot;t_18&quot;, br: &quot;b_mxm_granda&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 4&quot;, done: false, o: 18 },
+  { id: &quot;t_19&quot;, br: &quot;b_mxm_prada&quot;, who: &quot;Steph&quot;, text: &quot;→ Diseño Sala de Atención&quot;, done: false, o: 19 },
+  { id: &quot;t_20&quot;, br: &quot;b_mxm_prada&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 5&quot;, done: false, o: 20 },
+  { id: &quot;t_21&quot;, br: &quot;b_holding_mxm&quot;, who: &quot;Isma&quot;, text: &quot;→ Plan de contenido Orgánico&quot;, done: false, o: 21 },
+  { id: &quot;t_22&quot;, br: &quot;b_holding_mxm&quot;, who: &quot;EC&quot;, text: &quot;→ Integración Mantra&quot;, done: false, o: 22 },
+  { id: &quot;t_23&quot;, br: &quot;b_holding_mxm&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 6&quot;, done: false, o: 23 },
+  { id: &quot;t_24&quot;, br: &quot;b_holding_anden&quot;, who: &quot;Isma&quot;, text: &quot;→ Plan de contenido Orgánico&quot;, done: false, o: 24 },
+  { id: &quot;t_25&quot;, br: &quot;b_holding_anden&quot;, who: &quot;EC&quot;, text: &quot;→ Integración Mantra&quot;, done: false, o: 25 },
+  { id: &quot;t_26&quot;, br: &quot;b_holding_anden&quot;, who: &quot;EC&quot;, text: &quot;→ Tarea 7&quot;, done: false, o: 26 }
+];
+
+const el = (t, x, c) =&gt; { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const fail = err =&gt; {
+  console.error(err);
+  $(&quot;res&quot;).textContent = &quot;No se pudo guardar o leer en Firestore. Revisa las reglas del modo de prueba.&quot;;
+};
+const run = p =&gt; p.catch(fail);
+const uid = () =&gt; Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+P.forEach(p =&gt; $(&quot;who&quot;).add(new Option(p, p)));
+
+async function seedIfEmpty(force = false) {
+  if (seeding) return;
+  seeding = true;
+  try {
+    const snap = await getDocs(collection(db, &quot;brands&quot;));
+    if (!force &amp;&amp; !snap.empty) return;
+    for (const b of SEED_BRANDS) {
+      const { id, ...data } = b;
+      await setDoc(doc(db, &quot;brands&quot;, id), data, { merge: true });
+    }
+    for (const t of SEED_TASKS) {
+      const { id, ...data } = t;
+      await setDoc(doc(db, &quot;tasks&quot;, id), data, { merge: true });
+    }
+  } catch (err) {
+    fail(err);
+  } finally {
+    seeding = false;
+  }
+}
+
+function render() {
+  if (ready &lt; 2) return;
+  const sel = $(&quot;br&quot;).value;
+  $(&quot;br&quot;).textContent = &quot;&quot;;
+  brands.forEach(b =&gt; $(&quot;br&quot;).add(new Option(b.p + &quot; · &quot; + b.m, b.id)));
+  if (brands.some(b =&gt; b.id === sel)) $(&quot;br&quot;).value = sel;
+
+  const open = tasks.filter(t =&gt; !t.done);
+  $(&quot;res&quot;).textContent = open.length + &quot; pendientes · &quot; + (tasks.length - open.length) + &quot; hechas (en vivo)&quot;;
+
+  const tb = $(&quot;tb&quot;);
+  tb.textContent = &quot;&quot;;
+  const h = tb.insertRow();
+  [&quot;Proyecto&quot;, &quot;Marca&quot;, ...P].forEach(n =&gt;
+    h.append(el(&quot;th&quot;, P.includes(n) ? n + &quot; (&quot; + open.filter(t =&gt; t.who === n).length + &quot;)&quot; : n))
+  );
+
+  brands.forEach(b =&gt; {
+    const r = tb.insertRow();
+    r.insertCell().textContent = b.p;
+    r.insertCell().append(el(&quot;b&quot;, b.m));
+    P.forEach(p =&gt; {
+      const c = r.insertCell();
+      tasks
+        .filter(t =&gt; t.br === b.id &amp;&amp; t.who === p &amp;&amp; !($(&quot;hide&quot;).checked &amp;&amp; t.done))
+        .forEach(t =&gt; c.append(card(t)));
+      const plus = el(&quot;button&quot;, &quot;+&quot;, &quot;x&quot;);
+      plus.title = &quot;Nueva tarea aquí&quot;;
+      plus.onclick = () =&gt; { reset(); $(&quot;br&quot;).value = b.id; $(&quot;who&quot;).value = p; $(&quot;tx&quot;).focus(); };
+      c.append(plus);
+    });
+  });
+}
+
+function card(t) {
+  const d = el(&quot;div&quot;, null, &quot;t&quot; + (t.done ? &quot; done&quot; : &quot;&quot;));
+  const k = el(&quot;input&quot;);
+  k.type = &quot;checkbox&quot;;
+  k.checked = !!t.done;
+  k.onchange = () =&gt; run(updateDoc(doc(db, &quot;tasks&quot;, t.id), { done: k.checked }));
+
+  const e = el(&quot;button&quot;, &quot;✎&quot;, &quot;x&quot;);
+  const x = el(&quot;button&quot;, &quot;×&quot;, &quot;x&quot;);
+  e.title = &quot;Editar&quot;;
+  x.title = &quot;Eliminar&quot;;
+
+  e.onclick = () =&gt; {
+    edit = t.id;
+    $(&quot;br&quot;).value = t.br;
+    $(&quot;who&quot;).value = t.who;
+    $(&quot;tx&quot;).value = t.text;
+    $(&quot;add&quot;).textContent = &quot;Guardar cambios&quot;;
+    $(&quot;cancel&quot;).hidden = false;
+    $(&quot;tx&quot;).focus();
+  };
+
+  x.onclick = () =&gt; {
+    if (x.textContent === &quot;×&quot;) {
+      x.textContent = &quot;¿Borrar?&quot;;
+      setTimeout(() =&gt; { x.textContent = &quot;×&quot;; }, 3000);
+    } else {
+      run(deleteDoc(doc(db, &quot;tasks&quot;, t.id)));
+    }
+  };
+
+  d.append(k, el(&quot;span&quot;, t.text), e, x);
+  return d;
+}
+
+function reset() {
+  edit = null;
+  $(&quot;tx&quot;).value = &quot;&quot;;
+  $(&quot;add&quot;).textContent = &quot;Agregar tarea&quot;;
+  $(&quot;cancel&quot;).hidden = true;
+}
+
+function save() {
+  const text = $(&quot;tx&quot;).value.trim(), br = $(&quot;br&quot;).value, who = $(&quot;who&quot;).value;
+  if (!text || !br) return;
+  const id = edit || uid();
+  const ref = doc(db, &quot;tasks&quot;, id);
+  run(edit ? updateDoc(ref, { text, br, who }) : setDoc(ref, { text, br, who, done: false, o: Date.now() }));
+  reset();
+}
+
+$(&quot;add&quot;).onclick = save;
+$(&quot;cancel&quot;).onclick = reset;
+$(&quot;hide&quot;).onchange = render;
+$(&quot;tx&quot;).onkeydown = e =&gt; { if (e.key === &quot;Enter&quot;) save(); };
+
+$(&quot;addb&quot;).onclick = () =&gt; {
+  const p = $(&quot;np&quot;).value.trim(), m = $(&quot;nm&quot;).value.trim();
+  if (!p || !m) return;
+  run(setDoc(doc(db, &quot;brands&quot;, uid()), { p, m, o: Date.now() }));
+  $(&quot;np&quot;).value = $(&quot;nm&quot;).value = &quot;&quot;;
+};
+
+$(&quot;seedBtn&quot;).onclick = async () =&gt; {
+  if (!confirmSeed) {
+    confirmSeed = true;
+    $(&quot;seedBtn&quot;).textContent = &quot;¿Confirmar carga?&quot;;
+    setTimeout(() =&gt; { confirmSeed = false; $(&quot;seedBtn&quot;).textContent = &quot;Cargar datos iniciales&quot;; }, 4000);
+    return;
+  }
+  confirmSeed = false;
+  $(&quot;seedBtn&quot;).textContent = &quot;Cargando…&quot;;
+  await seedIfEmpty(true);
+  $(&quot;seedBtn&quot;).textContent = &quot;Cargar datos iniciales&quot;;
+};
+
+function watch(name, setter) {
+  let first = true;
+  onSnapshot(collection(db, name), snap =&gt; {
+    const items = snap.docs.map(d =&gt; ({ ...d.data(), id: d.id })).sort((a, b) =&gt; (a.o ?? 0) - (b.o ?? 0));
+    setter(items);
+    if (first) {
+      first = false;
+      ready++;
+      if (name === &quot;brands&quot; &amp;&amp; items.length === 0) seedIfEmpty(false);
+    }
+    render();
+  }, fail);
+}
+
+watch(&quot;brands&quot;, v =&gt; { brands = v; });
+watch(&quot;tasks&quot;, v =&gt; { tasks = v; });
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</pre>
+</body>
+</html>
