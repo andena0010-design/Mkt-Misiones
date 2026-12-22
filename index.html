@@ -18,10 +18,15 @@ button{cursor:pointer}.pri{background:var(--ac);color:var(--bg);border-color:var
 table{border-collapse:collapse;width:100%;min-width:860px;background:var(--card)}
 th,td{border:1px solid var(--ln);padding:8px;vertical-align:top;text-align:left}
 th{background:var(--ac);color:var(--bg)}
-.t{display:flex;gap:6px;align-items:flex-start;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card)}
+.t{display:flex;gap:6px;align-items:flex-start;border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:6px;padding:5px 6px;margin-bottom:5px;background:var(--card);cursor:grab}
+.t:active{cursor:grabbing}
+.t.dragging{opacity:.4}
+.t.drop-top{border-top:3px solid var(--ac)}
 .t span{flex:1;overflow-wrap:anywhere;white-space:pre-line}.done{opacity:.55}.done span{text-decoration:line-through}
+.grip{color:var(--mu);user-select:none;font-size:12px;line-height:1.4}
 .x{border:0;background:none;color:var(--mu);padding:0 3px}
 .mu{color:var(--mu)}
+td.over{outline:2px dashed var(--ac);outline-offset:-3px;background:rgba(50,87,214,.06)}
 </style></head><body>
 <div class="top">
   <div>
@@ -44,7 +49,7 @@ th{background:var(--ac);color:var(--bg)}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
-  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs
+  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs, writeBatch
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -62,7 +67,7 @@ const db = getFirestore(app);
 
 const P = ["Isma", "Stratto", "Steph", "EC"];
 const $ = i => document.getElementById(i);
-let brands = [], tasks = [], edit = null, ready = 0, seeding = false, confirmSeed = false;
+let brands = [], tasks = [], edit = null, ready = 0, seeding = false, confirmSeed = false, dragId = null;
 
 const SEED_BRANDS = [
   { id: "b_piu_qa", p: "Piu", m: "QA", o: 1 },
@@ -134,6 +139,38 @@ async function seedIfEmpty(force = false) {
   }
 }
 
+function clearDropIndicators() {
+  document.querySelectorAll("td.over").forEach(n => n.classList.remove("over"));
+  document.querySelectorAll(".t.drop-top").forEach(n => n.classList.remove("drop-top"));
+}
+
+async function moveTask(taskId, targetBr, targetWho, beforeTaskId = null) {
+  const moved = tasks.find(t => t.id === taskId);
+  if (!moved || taskId === beforeTaskId) return;
+
+  const withoutMoved = tasks.filter(t => t.id !== taskId);
+  const cellTasks = withoutMoved.filter(t => t.br === targetBr && t.who === targetWho);
+
+  let insertIdx = cellTasks.length;
+  if (beforeTaskId) {
+    const found = cellTasks.findIndex(t => t.id === beforeTaskId);
+    if (found !== -1) insertIdx = found;
+  }
+  cellTasks.splice(insertIdx, 0, { ...moved, br: targetBr, who: targetWho });
+
+  // Reasignar orden (o) dentro de la celda destino manteniendo la posición relativa global
+  const baseOrder = cellTasks.length
+    ? Math.min(...tasks.filter(t => t.br === targetBr && t.who === targetWho).map(t => t.o ?? 0), Date.now())
+    : Date.now();
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, "tasks", taskId), { br: targetBr, who: targetWho });
+  cellTasks.forEach((t, i) => {
+    batch.update(doc(db, "tasks", t.id), { o: baseOrder + i });
+  });
+  await batch.commit();
+}
+
 function render() {
   if (ready < 2) return;
   const sel = $("br").value;
@@ -157,9 +194,25 @@ function render() {
     r.insertCell().append(el("b", b.m));
     P.forEach(p => {
       const c = r.insertCell();
+      c.ondragover = e => {
+        e.preventDefault();
+        clearDropIndicators();
+        c.classList.add("over");
+      };
+      c.ondragleave = e => {
+        if (!c.contains(e.relatedTarget)) c.classList.remove("over");
+      };
+      c.ondrop = e => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain") || dragId;
+        clearDropIndicators();
+        if (id) run(moveTask(id, b.id, p, null));
+      };
+
       tasks
         .filter(t => t.br === b.id && t.who === p && !($("hide").checked && t.done))
-        .forEach(t => c.append(card(t)));
+        .forEach(t => c.append(card(t, b.id, p)));
+
       const plus = el("button", "+", "x");
       plus.title = "Nueva tarea aquí";
       plus.onclick = () => { reset(); $("br").value = b.id; $("who").value = p; $("tx").focus(); };
@@ -168,8 +221,39 @@ function render() {
   });
 }
 
-function card(t) {
+function card(t, brId, who) {
   const d = el("div", null, "t" + (t.done ? " done" : ""));
+  d.draggable = true;
+
+  d.ondragstart = e => {
+    dragId = t.id;
+    d.classList.add("dragging");
+    e.dataTransfer.setData("text/plain", t.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  d.ondragend = () => {
+    dragId = null;
+    clearDropIndicators();
+    d.classList.remove("dragging");
+  };
+  d.ondragover = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    clearDropIndicators();
+    d.closest("td")?.classList.add("over");
+    if (dragId && dragId !== t.id) d.classList.add("drop-top");
+  };
+  d.ondrop = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = e.dataTransfer.getData("text/plain") || dragId;
+    clearDropIndicators();
+    if (id && id !== t.id) run(moveTask(id, brId, who, t.id));
+  };
+
+  const grip = el("span", "⋮⋮", "grip");
+  grip.title = "Arrastra para mover";
+
   const k = el("input");
   k.type = "checkbox";
   k.checked = !!t.done;
@@ -199,7 +283,7 @@ function card(t) {
     }
   };
 
-  d.append(k, el("span", t.text), e, x);
+  d.append(grip, k, el("span", t.text), e, x);
   return d;
 }
 
