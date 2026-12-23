@@ -172,4 +172,510 @@ const SEED_TASKS = [
   { id: "t_21", br: "b_holding_mxm", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "normal", o: 21 },
   { id: "t_22", br: "b_holding_mxm", who: "EC", text: "→ Integración Mantra", done: false, prio: "normal", o: 22 },
   { id: "t_23", br: "b_holding_mxm", who: "EC", text: "→ Tarea 6", done: false, prio: "normal", o: 23 },
-  { id: "t_24", br: "b_holding_anden", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio
+  { id: "t_24", br: "b_holding_anden", who: "Isma", text: "→ Plan de contenido Orgánico", done: false, prio: "normal", o: 24 },
+  { id: "t_25", br: "b_holding_anden", who: "EC", text: "→ Integración Mantra", done: false, prio: "normal", o: 25 },
+  { id: "t_26", br: "b_holding_anden", who: "EC", text: "→ Tarea 7", done: false, prio: "normal", o: 26 }
+];
+
+const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const fail = err => {
+  console.error(err);
+  $("res").textContent = "Firestore: " + (err?.code || err?.message || "revisa las reglas del proyecto.");
+};
+const run = p => p.catch(fail);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const isAlta = t => t && t.prio === "alta";
+const activePeople = () => people.length ? people : DEFAULT_PEOPLE;
+const peopleNames = () => activePeople().map(p => p.name);
+const escHtml = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const pct = (done, total) => total ? Math.round((done / total) * 100) : 0;
+
+function renderStats() {
+  const body = $("statsBody");
+  body.textContent = "";
+  const total = tasks.length;
+  const doneCount = tasks.filter(t => t.done).length;
+  const openCount = total - doneCount;
+  const altaOpen = tasks.filter(t => isAlta(t) && !t.done).length;
+  const totalPct = pct(doneCount, total);
+
+  const kpis = el("div", null, "kpi-grid");
+  [
+    { v: totalPct + "%", l: "Avance total", c: "ok" },
+    { v: doneCount + " / " + total, l: "Hechas / Total", c: "" },
+    { v: openCount, l: "Pendientes", c: "" },
+    { v: altaOpen, l: "Prioridad alta abiertas", c: altaOpen ? "hi" : "" }
+  ].forEach(k => {
+    const card = el("div", null, "kpi");
+    card.append(el("div", String(k.v), "kpi-val" + (k.c ? " " + k.c : "")), el("div", k.l, "kpi-lbl"));
+    kpis.append(card);
+  });
+
+  const mainTrack = el("div", null, "track");
+  const mainFill = el("div", null, "fill" + (totalPct === 100 && total > 0 ? " done" : ""));
+  mainFill.style.width = totalPct + "%";
+  mainTrack.append(mainFill);
+  body.append(kpis, mainTrack);
+
+  const addSection = (title, rows) => {
+    const sec = el("div", null, "stat-sec");
+    sec.append(el("h3", title));
+    if (!rows.length) {
+      sec.append(el("div", "Sin tareas registradas.", "mu"));
+      return sec;
+    }
+    rows.forEach(r => {
+      const row = el("div", null, "stat-row");
+      const meta = el("div", null, "stat-meta");
+      const left = el("span");
+      left.append(el("b", r.label));
+      if (r.alta > 0) left.append(el("span", " · " + r.alta + " alta" + (r.alta > 1 ? "s" : ""), "stat-hi"));
+      const right = el("span", `${r.pct}% (${r.done}/${r.total})`, "mu");
+      meta.append(left, right);
+      const track = el("div", null, "track");
+      const fill = el("div", null, "fill" + (r.pct === 100 && r.total > 0 ? " done" : ""));
+      fill.style.width = r.pct + "%";
+      track.append(fill);
+      row.append(meta, track);
+      sec.append(row);
+    });
+    return sec;
+  };
+
+  const peopleRows = peopleNames().map(name => {
+    const list = tasks.filter(t => t.who === name);
+    const done = list.filter(t => t.done).length;
+    const alta = list.filter(t => isAlta(t) && !t.done).length;
+    return { label: name, total: list.length, done, alta, pct: pct(done, list.length) };
+  });
+
+  const brandRows = brands.map(b => {
+    const list = tasks.filter(t => t.br === b.id);
+    const done = list.filter(t => t.done).length;
+    const alta = list.filter(t => isAlta(t) && !t.done).length;
+    return { label: b.p + " · " + b.m, total: list.length, done, alta, pct: pct(done, list.length) };
+  }).filter(r => r.total > 0);
+
+  body.append(
+    addSection("Avance por responsable", peopleRows),
+    addSection("Avance por proyecto / marca", brandRows)
+  );
+}
+
+function openStats() {
+  renderStats();
+  $("statsModal").hidden = false;
+}
+
+function closeStats() {
+  $("statsModal").hidden = true;
+}
+
+function exportToExcel() {
+  const P = peopleNames();
+  const hideDone = $("hide").checked;
+  const visibleTasks = tasks.filter(t => !(hideDone && t.done));
+  const brandMap = Object.fromEntries(brands.map(b => [b.id, b]));
+
+  const matrixRows = brands.map(b => {
+    const cells = P.map(p => {
+      const items = visibleTasks
+        .filter(t => t.br === b.id && t.who === p)
+        .map(t => `${isAlta(t) ? "[ALTA] " : ""}${t.done ? "[HECHA] " : ""}${t.text}`);
+      return `<td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;white-space:pre-line;">${escHtml(items.join("\n"))}</td>`;
+    }).join("");
+    return `<tr>
+      <td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;">${escHtml(b.p)}</td>
+      <td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;"><b>${escHtml(b.m)}</b></td>
+      ${cells}
+    </tr>`;
+  }).join("");
+
+  const detailRows = visibleTasks.map(t => {
+    const b = brandMap[t.br] || { p: "", m: t.br || "" };
+    const altaTxt = isAlta(t) ? "Alta" : "Normal";
+    const estadoTxt = t.done ? "Hecha" : "Pendiente";
+    const bg = isAlta(t) && !t.done ? ' style="background:#fff1f2;"' : "";
+    return `<tr${bg}>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(b.p)}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(b.m)}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.who || "")}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.text || "")}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${altaTxt}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${estadoTxt}</td>
+      <td style="border:1px solid #cbd5e1;padding:5px;">${escHtml(t.o ?? "")}</td>
+    </tr>`;
+  }).join("");
+
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+  <h3>Matriz de pendientes MKT</h3>
+  <table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+    <thead>
+      <tr>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Proyecto</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Marca</th>
+        ${P.map(p => `<th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">${escHtml(p)}</th>`).join("")}
+      </tr>
+    </thead>
+    <tbody>${matrixRows}</tbody>
+  </table>
+  <br>
+  <h3>Detalle de tareas</h3>
+  <table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+    <thead>
+      <tr>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Proyecto</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Marca</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Responsable</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Tarea</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Prioridad</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Estado</th>
+        <th style="background:#3257d6;color:#fff;border:1px solid #cbd5e1;padding:6px;">Orden</th>
+      </tr>
+    </thead>
+    <tbody>${detailRows}</tbody>
+  </table>
+</body></html>`;
+
+  const blob = new Blob(["\ufeff", html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `pendientes-mkt-${stamp}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function seedPeopleIfEmpty() {
+  if (seedingPeople) return;
+  seedingPeople = true;
+  try {
+    const snap = await getDocs(collection(db, "assignees"));
+    if (!snap.empty) return;
+    for (const p of DEFAULT_PEOPLE) {
+      const { id, ...data } = p;
+      await setDoc(doc(db, "assignees", id), data, { merge: true });
+    }
+  } catch (err) {
+    console.warn("No se pudo inicializar assignees:", err);
+  } finally {
+    seedingPeople = false;
+  }
+}
+
+async function seedIfEmpty(force = false) {
+  if (seeding) return;
+  seeding = true;
+  try {
+    const snap = await getDocs(collection(db, "brands"));
+    if (!force && !snap.empty) return;
+    for (const b of SEED_BRANDS) {
+      const { id, ...data } = b;
+      await setDoc(doc(db, "brands", id), data, { merge: true });
+    }
+    for (const t of SEED_TASKS) {
+      const { id, ...data } = t;
+      await setDoc(doc(db, "tasks", id), data, { merge: true });
+    }
+    await seedPeopleIfEmpty();
+  } catch (err) {
+    fail(err);
+  } finally {
+    seeding = false;
+  }
+}
+
+function renderPeopleInputs() {
+  const box = $("peopleInputs");
+  box.textContent = "";
+  activePeople().forEach(p => {
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = p.name;
+    inp.dataset.id = p.id;
+    inp.dataset.oldName = p.name;
+    inp.ariaLabel = "Nombre de " + p.name;
+    box.append(inp);
+  });
+}
+
+async function savePeopleNames() {
+  const inputs = [...$("peopleInputs").querySelectorAll("input")];
+  const updates = [];
+  const seen = new Set();
+
+  for (const inp of inputs) {
+    const nextName = inp.value.trim();
+    const oldName = inp.dataset.oldName;
+    const id = inp.dataset.id;
+    if (!nextName) return;
+    if (seen.has(nextName.toLowerCase())) {
+      $("res").textContent = "Evita repetir el nombre de responsable: " + nextName;
+      return;
+    }
+    seen.add(nextName.toLowerCase());
+    if (nextName !== oldName) updates.push({ id, oldName, nextName });
+  }
+
+  if (!updates.length) {
+    $("peoplePanel").hidden = true;
+    return;
+  }
+
+  const batch = writeBatch(db);
+  updates.forEach(u => {
+    batch.set(doc(db, "assignees", u.id), { name: u.nextName }, { merge: true });
+    tasks
+      .filter(t => t.who === u.oldName)
+      .forEach(t => batch.update(doc(db, "tasks", t.id), { who: u.nextName }));
+  });
+  await batch.commit();
+  $("peoplePanel").hidden = true;
+}
+
+function clearDropIndicators() {
+  document.querySelectorAll("td.over").forEach(n => n.classList.remove("over"));
+  document.querySelectorAll(".t.drop-top").forEach(n => n.classList.remove("drop-top"));
+}
+
+async function moveTask(taskId, targetBr, targetWho, beforeTaskId = null) {
+  const moved = tasks.find(t => t.id === taskId);
+  if (!moved || taskId === beforeTaskId) return;
+
+  const withoutMoved = tasks.filter(t => t.id !== taskId);
+  const cellTasks = withoutMoved.filter(t => t.br === targetBr && t.who === targetWho);
+
+  let insertIdx = cellTasks.length;
+  if (beforeTaskId) {
+    const found = cellTasks.findIndex(t => t.id === beforeTaskId);
+    if (found !== -1) insertIdx = found;
+  }
+  cellTasks.splice(insertIdx, 0, { ...moved, br: targetBr, who: targetWho });
+
+  const currentOrders = tasks
+    .filter(t => t.br === targetBr && t.who === targetWho)
+    .map(t => t.o ?? 0);
+  const baseOrder = currentOrders.length ? Math.min(...currentOrders) : Date.now();
+
+  const batch = writeBatch(db);
+  cellTasks.forEach((t, i) => {
+    batch.update(doc(db, "tasks", t.id), {
+      br: targetBr,
+      who: targetWho,
+      o: baseOrder + i
+    });
+  });
+  await batch.commit();
+}
+
+function render() {
+  if (ready < 2) return;
+  const P = peopleNames();
+
+  const selBr = $("br").value;
+  $("br").textContent = "";
+  brands.forEach(b => $("br").add(new Option(b.p + " · " + b.m, b.id)));
+  if (brands.some(b => b.id === selBr)) $("br").value = selBr;
+
+  const selWho = $("who").value;
+  $("who").textContent = "";
+  P.forEach(p => $("who").add(new Option(p, p)));
+  if (P.includes(selWho)) $("who").value = selWho;
+
+  const open = tasks.filter(t => !t.done);
+  $("res").textContent = open.length + " pendientes · " + (tasks.length - open.length) + " hechas (en vivo)";
+
+  const tb = $("tb");
+  tb.textContent = "";
+  const h = tb.insertRow();
+  ["Proyecto", "Marca", ...P].forEach(n =>
+    h.append(el("th", P.includes(n) ? n + " (" + open.filter(t => t.who === n).length + ")" : n))
+  );
+
+  brands.forEach(b => {
+    const r = tb.insertRow();
+    r.insertCell().textContent = b.p;
+    r.insertCell().append(el("b", b.m));
+    P.forEach(p => {
+      const c = r.insertCell();
+      c.ondragover = e => {
+        e.preventDefault();
+        clearDropIndicators();
+        c.classList.add("over");
+      };
+      c.ondragleave = e => {
+        if (!c.contains(e.relatedTarget)) c.classList.remove("over");
+      };
+      c.ondrop = e => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain") || dragId;
+        clearDropIndicators();
+        if (id) run(moveTask(id, b.id, p, null));
+      };
+
+      tasks
+        .filter(t => t.br === b.id && t.who === p && !($("hide").checked && t.done))
+        .forEach(t => c.append(card(t, b.id, p)));
+
+      const plus = el("button", "+", "x");
+      plus.title = "Nueva tarea aquí";
+      plus.onclick = () => { reset(); $("br").value = b.id; $("who").value = p; $("tx").focus(); };
+      c.append(plus);
+    });
+  });
+
+  if (!$("statsModal").hidden) renderStats();
+}
+
+function card(t, brId, who) {
+  const alta = isAlta(t);
+  const d = el("div", null, "t" + (alta ? " p-alta" : "") + (t.done ? " done" : ""));
+  d.draggable = true;
+
+  d.ondragstart = e => {
+    dragId = t.id;
+    d.classList.add("dragging");
+    e.dataTransfer.setData("text/plain", t.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  d.ondragend = () => {
+    dragId = null;
+    clearDropIndicators();
+    d.classList.remove("dragging");
+  };
+  d.ondragover = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    clearDropIndicators();
+    d.closest("td")?.classList.add("over");
+    if (dragId && dragId !== t.id) d.classList.add("drop-top");
+  };
+  d.ondrop = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = e.dataTransfer.getData("text/plain") || dragId;
+    clearDropIndicators();
+    if (id && id !== t.id) run(moveTask(id, brId, who, t.id));
+  };
+
+  const grip = el("span", "⋮⋮", "grip");
+  grip.title = "Arrastra para mover";
+
+  const k = el("input");
+  k.type = "checkbox";
+  k.checked = !!t.done;
+  k.onchange = () => run(updateDoc(doc(db, "tasks", t.id), { done: k.checked }));
+
+  const e = el("button", "✎", "x");
+  const x = el("button", "×", "x");
+  e.title = "Editar";
+  x.title = "Eliminar";
+
+  e.onclick = () => {
+    edit = t.id;
+    $("br").value = t.br;
+    $("who").value = t.who;
+    $("alta").checked = isAlta(t);
+    $("tx").value = t.text;
+    $("add").textContent = "Guardar cambios";
+    $("cancel").hidden = false;
+    $("tx").focus();
+  };
+
+  x.onclick = () => {
+    if (x.textContent === "×") {
+      x.textContent = "¿Borrar?";
+      setTimeout(() => { x.textContent = "×"; }, 3000);
+    } else {
+      run(deleteDoc(doc(db, "tasks", t.id)));
+    }
+  };
+
+  const label = el("span", t.text, "tx-label");
+  if (alta) label.title = "Prioridad alta";
+  d.append(grip, k, label, e, x);
+  return d;
+}
+
+function reset() {
+  edit = null;
+  $("tx").value = "";
+  $("alta").checked = false;
+  $("add").textContent = "Agregar tarea";
+  $("cancel").hidden = true;
+}
+
+function save() {
+  const text = $("tx").value.trim(), br = $("br").value, who = $("who").value, prio = $("alta").checked ? "alta" : "normal";
+  if (!text || !br) return;
+  const id = edit || uid();
+  const ref = doc(db, "tasks", id);
+  run(edit ? updateDoc(ref, { text, br, who, prio }) : setDoc(ref, { text, br, who, prio, done: false, o: Date.now() }));
+  reset();
+}
+
+$("add").onclick = save;
+$("cancel").onclick = reset;
+$("hide").onchange = render;
+$("tx").onkeydown = e => { if (e.key === "Enter") save(); };
+
+$("statsBtn").onclick = openStats;
+$("closeStatsBtn").onclick = closeStats;
+$("statsModal").onclick = e => { if (e.target === $("statsModal")) closeStats(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("statsModal").hidden) closeStats(); });
+
+$("exportBtn").onclick = exportToExcel;
+
+$("editPeopleBtn").onclick = () => {
+  renderPeopleInputs();
+  $("peoplePanel").hidden = !$("peoplePanel").hidden;
+};
+$("closePeopleBtn").onclick = () => { $("peoplePanel").hidden = true; };
+$("savePeopleBtn").onclick = () => run(savePeopleNames());
+
+$("addb").onclick = () => {
+  const p = $("np").value.trim(), m = $("nm").value.trim();
+  if (!p || !m) return;
+  run(setDoc(doc(db, "brands", uid()), { p, m, o: Date.now() }));
+  $("np").value = $("nm").value = "";
+};
+
+$("seedBtn").onclick = async () => {
+  if (!confirmSeed) {
+    confirmSeed = true;
+    $("seedBtn").textContent = "¿Confirmar carga?";
+    setTimeout(() => { confirmSeed = false; $("seedBtn").textContent = "Cargar datos iniciales"; }, 4000);
+    return;
+  }
+  confirmSeed = false;
+  $("seedBtn").textContent = "Cargando…";
+  await seedIfEmpty(true);
+  $("seedBtn").textContent = "Cargar datos iniciales";
+};
+
+function watch(name, setter, onEmpty, countReady = true) {
+  let first = true;
+  onSnapshot(collection(db, name), snap => {
+    const items = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.o ?? 0) - (b.o ?? 0));
+    setter(items);
+    if (first) {
+      first = false;
+      if (countReady) ready++;
+      if (items.length === 0 && onEmpty) onEmpty();
+    }
+    if (!$("peoplePanel").hidden && name === "assignees") renderPeopleInputs();
+    render();
+  }, err => {
+    console.warn("Error en colección " + name + ":", err);
+    if (name !== "assignees") fail(err);
+  });
+}
+
+watch("brands", v => { brands = v; }, () => seedIfEmpty(false), true);
+watch("tasks", v => { tasks = v; }, null, true);
+watch("assignees", v => { people = v; }, () => seedPeopleIfEmpty(), false);
+</script></body></html>
